@@ -142,9 +142,3 @@ The piece stores its current settings locally in the browser, including:
 - Sidebar width and open/closed state
 - Harmony, effect, and atmosphere settings
 - Forest and season settings
-
-## Notes
-
-- The title of the piece is **Becoming**
-- This repository is for the browser-based artwork, not an npm package
-- A small debug HUD still exists in the code for development use
