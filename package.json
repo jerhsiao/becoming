@@ -1,0 +1,9 @@
+{
+  "name": "becoming",
+  "description": "Interactive generative audiovisual forest piece.",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve ."
+  }
+}
