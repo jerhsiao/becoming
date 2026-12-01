@@ -4,369 +4,127 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Becoming</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400&family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg: #F4F0E8;
-            --fg: #0F1217;
-            --fg-dim: #4B525D;
-            --panel-bg: rgba(248, 244, 236, 0.46);
-            --panel-border: rgba(18, 22, 27, 0.14);
-            --panel-shadow: rgba(10, 12, 16, 0.08);
+            --paper: #f2efe8;
+            --ink: #272723;
+            --dim: #54584e;
+            --moss: #456448;
+            --edge: #aaa99b;
+            --panel: rgba(242, 239, 232, .97);
             --sidebar-width: 312px;
-            --font-head: 'Space Grotesk', sans-serif;
-            --font-body: 'IBM Plex Mono', monospace;
+            --gutter: clamp(12px, 2vw, 28px);
+            --top: max(var(--gutter), env(safe-area-inset-top));
+            --book: 'Iowan Old Style', Baskerville, Georgia, serif;
         }
+        * { box-sizing: border-box; }
         body {
-            margin: 0; padding: 0; width: 100vw; height: 100vh;
-            overflow: hidden; background-color: var(--bg); color: var(--fg);
-            font-family: var(--font-body); transition: background-color 0.35s ease, color 0.35s ease;
-            user-select: none;
+            margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
+            font: 400 14px/1.4 system-ui, sans-serif; user-select: none;
         }
-
-        #canvas-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
-        
-        /* Debug HUD */
+        button { font: inherit; color: inherit; cursor: pointer; }
+        button:focus-visible, input:focus-visible, .key-nav-focus { outline: 2px solid var(--moss); outline-offset: 2px; }
+        #canvas-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
         #debug-hud {
-            position: fixed; top: 10px; right: 12px; z-index: 40; font-size: 10px;
-            pointer-events: none; opacity: 0.55; display: none; line-height: 1.4; text-align: right;
+            display: none; position: fixed; top: 74px; left: var(--gutter); z-index: 40;
+            font: 10px/1.4 monospace; pointer-events: none;
         }
         body.debug-on #debug-hud { display: block; }
-
         .center-identity {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            text-align: center; z-index: 10; pointer-events: none; transition: opacity 1s ease;
+            position: absolute; top: 43%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 10; text-align: center; pointer-events: none; transition: opacity .7s;
         }
-        .center-identity h1 { font-family: var(--font-head); font-weight: 400; font-size: 3rem; letter-spacing: 0.8rem; margin: 0 0 8px 0; opacity: 0.38; transition: opacity 0.5s ease; }
-        .center-identity .subtitle { font-family: var(--font-body); font-size: 10px; opacity: 0.9; letter-spacing: 2px; color: var(--fg); }
-
-        /* Sidebar */
-        #sidebar {
-            position: fixed; top: 0; right: 0; z-index: 50;
-            width: var(--sidebar-width); height: 100vh;
-            background: var(--panel-bg); border-left: 1px solid var(--panel-border);
-            backdrop-filter: blur(14px); box-shadow: -8px 0 30px var(--panel-shadow);
-            transform: translateX(100%);
-            transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1);
-            overflow-y: auto; overflow-x: hidden;
-            padding: 22px 20px 28px 28px;
-            box-sizing: border-box;
-            scrollbar-width: none;
+        .center-identity h1 { margin: 0; font: 400 clamp(46px, 6.2vw, 78px)/1.06 var(--book); letter-spacing: -.038em; }
+        .subtitle { margin-top: 10px; color: var(--dim); font-size: 13px; white-space: nowrap; }
+        .touch-hint { display: none; }
+        @media (pointer: coarse) {
+            .pointer-hint { display: none; }
+            .touch-hint { display: inline; }
         }
-        #sidebar::-webkit-scrollbar { display: none; }
-        #sidebar.open { transform: translateX(0); }
-        #sidebar-resizer {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 18px;
-            height: 100%;
-            cursor: ew-resize;
-            touch-action: none;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 0.55;
-            transition: opacity 0.2s;
+        #mode-bar, #bottom-controls {
+            position: fixed; left: var(--gutter); z-index: 45; display: flex; align-items: stretch;
         }
-        #sidebar-resizer::before {
-            content: '';
-            width: 4px;
-            height: 68px;
-            border-radius: 999px;
-            background: linear-gradient(180deg, rgba(18, 22, 27, 0.06), rgba(18, 22, 27, 0.34), rgba(18, 22, 27, 0.06));
+        #mode-bar { top: var(--top); }
+        #bottom-controls { bottom: max(var(--gutter), env(safe-area-inset-bottom)); }
+        .mode-chip, #sidebar-toggle, #bottom-controls button, .info-close {
+            display: inline-flex; justify-content: center; align-items: center; min-height: 36px;
+            border: 1px solid var(--edge); background: var(--panel); color: var(--ink);
         }
-        #sidebar-resizer:hover,
-        body.sidebar-resizing #sidebar-resizer { opacity: 1; }
-        #sidebar-toggle {
-            position: fixed; top: 16px; right: 16px; z-index: 51;
-            min-width: 128px; height: 44px;
-            padding: 0 16px;
-            border: 1px solid var(--panel-border); background: var(--panel-bg);
-            color: rgba(15, 18, 23, 0.38); font-family: var(--font-head); font-size: 12px;
-            font-weight: 500;
-            letter-spacing: 1.8px;
-            text-transform: uppercase;
-            cursor: pointer; display: flex; align-items: center; justify-content: center;
-            opacity: 0.88; transition: opacity 0.2s, right 0.32s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s;
-            backdrop-filter: blur(14px); border-radius: 999px;
-            box-shadow: 0 8px 20px var(--panel-shadow);
-        }
-        #sidebar-toggle:hover { opacity: 1; background: rgba(248, 244, 236, 0.72); }
-        #sidebar-toggle.shifted { right: calc(var(--sidebar-width) + 16px); }
-
-        body.sidebar-resizing { cursor: ew-resize; }
-
-        .sb-section { margin-bottom: 22px; }
-        .sb-section:last-child { margin-bottom: 0; }
-        .sb-title {
-            font-family: var(--font-head); font-size: 12px; opacity: 0.44;
-            text-transform: uppercase; letter-spacing: 2.8px; margin-bottom: 12px;
-        }
-        .sb-divider {
-            height: 1px; background: var(--panel-border); margin: 14px 0;
-        }
-
-        .ctrl-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-        .ctrl-row.flush { margin-bottom: 0; }
-        .ctrl-label { font-size: 11px; opacity: 0.56; letter-spacing: 1.3px; text-transform: uppercase; min-width: 58px; }
-        .micro-status {
-            font-size: 10px;
-            opacity: 0.5;
-            letter-spacing: 1.6px;
-            text-transform: uppercase;
-            min-width: 50px;
-            text-align: right;
-        }
-
-        .toggle { border: 1px solid var(--fg); background: transparent; color: var(--fg); padding: 5px 10px; font-size: 11px; font-family: var(--font-body); cursor: pointer; opacity: 0.42; transition: all 0.2s; line-height: 1.25; }
-        .toggle:hover { opacity: 0.7; }
-        .toggle.active { background: var(--fg); color: var(--bg); opacity: 1; }
-
-        input[type="range"] { -webkit-appearance: none; appearance: none; width: 112px; height: 2px; background: var(--fg); opacity: 0.3; outline: none; cursor: pointer; transition: opacity 0.2s; flex-shrink: 0; }
-        input[type="range"]:hover { opacity: 0.6; }
-        input[type="range"]::-webkit-slider-thumb, input[type="range"]::-moz-range-thumb { -webkit-appearance: none; width: 10px; height: 18px; background: var(--bg); border: 1px solid var(--fg); cursor: pointer; border-radius: 0; }
-
-        .onoff {
-            width: 14px;
-            height: 14px;
-            border: 1px solid var(--fg);
-            background: transparent;
-            cursor: pointer;
-            opacity: 0.45;
-            transition: all 0.2s;
-            padding: 0;
-            flex-shrink: 0;
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .onoff:hover { opacity: 0.85; }
-        .onoff::after {
-            content: '\2713';
-            font-size: 9px;
-            line-height: 1;
-            opacity: 0;
-            transform: translateY(-0.5px);
-            transition: opacity 0.2s;
-        }
-        .onoff.active { opacity: 1; background: transparent; }
-        .onoff.active::after { opacity: 1; }
-
-        .key-nav-focus {
-            outline: 1px dashed var(--fg);
-            outline-offset: 2px;
-        }
-
-        #bottom-controls {
-            position: fixed;
-            bottom: 18px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 72;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        #mute-btn, #pause-btn, #info-btn {
-            position: relative;
-            border: 1px solid var(--panel-border); background: var(--panel-bg); color: var(--fg);
-            font-family: var(--font-body); cursor: pointer;
-            display: flex; align-items: center; justify-content: center;
-            opacity: 0.5; transition: opacity 0.2s;
-            backdrop-filter: blur(14px); box-shadow: 0 8px 20px var(--panel-shadow); border-radius: 50%;
-            padding: 0;
-        }
-        #mute-btn, #info-btn { width: 32px; height: 32px; font-size: 13px; }
-        #pause-btn { width: 28px; height: 28px; font-size: 11px; }
-        #info-btn {
-            font-family: var(--font-head);
-            font-size: 12px;
-            font-weight: 500;
-            letter-spacing: 0.08em;
-        }
-        #mute-btn:hover, #pause-btn:hover, #info-btn:hover { opacity: 1; }
-        #pause-btn:disabled { opacity: 0.2; cursor: default; }
-
+        .mode-chip { gap: 6px; font-size: 13px; padding: 0 10px; }
+        .mode-chip + .mode-chip, #bottom-controls button + button { border-left: 0; }
+        .chip-key { margin-right: 2px; border: 1px solid currentColor; min-width: 16px; line-height: 15px; font: 10px/15px monospace; }
+        .chip-label { text-transform: capitalize; }
+        .chip-state { color: var(--dim); font-size: 11px; }
+        .mode-chip.active, .toggle.active, .onoff.active { background: var(--moss); border-color: var(--moss); color: var(--paper); }
+        .mode-chip.active .chip-state { color: inherit; }
+        #bottom-controls button { width: 38px; padding: 0; font-size: 15px; }
+        #info-btn { font-family: Georgia, serif; }
+        #mute-btn[aria-pressed=true], #pause-btn[aria-pressed=true] { color: var(--moss); }
+        #pause-btn:disabled { color: var(--edge); cursor: default; }
         .kbd-hints { display: none; }
-
-        #plant-mode-indicator { position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%); font-size: 9px; opacity: 0; z-index: 15; pointer-events: none; letter-spacing: 2px; text-transform: uppercase; transition: opacity 0.3s; }
-        body.plant-mode #plant-mode-indicator { opacity: 0.3; }
+        #plant-mode-indicator {
+            position: fixed; bottom: calc(var(--gutter) + 8px); right: var(--gutter); z-index: 15;
+            max-width: 44vw; font-size: 12px; text-align: right; color: var(--dim); opacity: 0; pointer-events: none;
+        }
+        body.plant-mode #plant-mode-indicator { opacity: 1; }
         body.plant-mode { cursor: crosshair; }
-
-        #mode-bar {
-            position: fixed;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 70;
-            display: flex;
-            align-items: center;
-            gap: 8px;
+        #sidebar-toggle {
+            position: fixed; top: var(--top); right: var(--gutter); z-index: 51;
+            gap: 8px; padding: 0 11px; font-size: 13px; transition: right .24s;
         }
-        .mode-chip {
-            border: 1px solid var(--fg);
-            background: transparent;
-            color: var(--fg);
-            min-width: 98px;
-            padding: 4px 8px;
-            font-family: var(--font-body);
-            font-size: 9px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            opacity: 0.45;
-            cursor: pointer;
-            transition: opacity 0.2s, background-color 0.2s, color 0.2s;
+        #sidebar-toggle::before { content: ''; width: 10px; height: 7px; border-block: 1px solid currentColor; }
+        #sidebar-toggle.shifted { right: calc(var(--sidebar-width) + var(--gutter)); }
+        #sidebar {
+            position: fixed; inset: 0 0 0 auto; z-index: 50; overflow: auto;
+            width: min(var(--sidebar-width), 100%); padding: 23px 19px 32px 23px;
+            background: var(--panel); border-left: 1px solid var(--edge);
+            visibility: hidden; transform: translateX(100%); transition: transform .24s, visibility .24s;
+            scrollbar-width: thin; scrollbar-color: var(--edge) transparent; overscroll-behavior: contain;
         }
-        .mode-chip:hover { opacity: 0.9; }
-        .mode-chip.active {
-            opacity: 1;
-            background: var(--fg);
-            color: #F4F0E8;
+        #sidebar.open { transform: none; visibility: visible; }
+        #sidebar-resizer { position: absolute; top: 0; bottom: 0; left: 0; width: 10px; cursor: ew-resize; touch-action: none; }
+        #sidebar-resizer::before { content: ''; position: absolute; left: 3px; top: 42vh; height: 34px; border-left: 2px solid var(--edge); }
+        body.sidebar-resizing { cursor: ew-resize; }
+        .sb-title { margin: 0 0 8px; font: 400 21px/1.12 var(--book); }
+        .sb-divider { margin: 16px 0; border-top: 1px solid #cecdc0; }
+        .ctrl-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin: 5px 0; }
+        .ctrl-label { min-width: 56px; font-size: 13px; color: var(--dim); }
+        .micro-status { font: 11px/1.2 monospace; color: var(--moss); }
+        .toggle, .onoff {
+            min-height: 27px; padding: 2px 7px; border: 1px solid var(--edge);
+            background: transparent; font-size: 13px;
         }
-        .chip-key {
-            font-weight: 400;
-            opacity: 0.75;
-            min-width: 10px;
-        }
-        .chip-label {
-            flex: 1;
-            text-align: left;
-        }
-        .chip-state {
-            opacity: 0.75;
-            min-width: 34px;
-            text-align: right;
-        }
+        .onoff { width: 26px; min-height: 25px; padding: 0; }
+        .onoff.active::after { content: '✓'; }
+        input[type=range] { width: 112px; height: 24px; margin: 0; accent-color: var(--moss); cursor: pointer; }
+        button:hover { border-color: var(--ink); }
         #info-overlay {
-            position: fixed;
-            inset: 0;
-            z-index: 90;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 24px 16px;
-            box-sizing: border-box;
-            background: rgba(244, 240, 232, 0.18);
-            backdrop-filter: blur(10px);
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.22s ease;
+            position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px;
+            background: rgba(39, 39, 35, .22); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility .2s;
         }
-        #info-overlay.open {
-            opacity: 1;
-            pointer-events: auto;
-        }
-        .info-panel {
-            width: min(620px, 100%);
-            max-height: min(76vh, 720px);
-            overflow-y: auto;
-            box-sizing: border-box;
-            padding: 24px 24px 20px;
-            background: rgba(248, 244, 236, 0.82);
-            border: 1px solid rgba(18, 22, 27, 0.18);
-            border-radius: 24px;
-            box-shadow: 0 20px 48px rgba(10, 12, 16, 0.14);
-            backdrop-filter: blur(18px);
-            scrollbar-width: none;
-        }
-        .info-panel::-webkit-scrollbar { display: none; }
-        .info-head {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 16px;
-            margin-bottom: 16px;
-        }
-        .info-kicker {
-            font-size: 10px;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            opacity: 0.46;
-            margin-bottom: 8px;
-        }
-        .info-title {
-            margin: 0;
-            font-family: var(--font-head);
-            font-size: clamp(1.3rem, 2.4vw, 2rem);
-            font-weight: 400;
-            letter-spacing: 0.18em;
-            text-transform: uppercase;
-        }
-        .info-close {
-            border: 1px solid var(--panel-border);
-            background: transparent;
-            color: var(--fg);
-            border-radius: 999px;
-            min-width: 74px;
-            height: 34px;
-            padding: 0 14px;
-            font-family: var(--font-head);
-            font-size: 11px;
-            letter-spacing: 1.4px;
-            text-transform: uppercase;
-            cursor: pointer;
-            opacity: 0.62;
-            transition: opacity 0.2s, background-color 0.2s;
-        }
-        .info-close:hover {
-            opacity: 1;
-            background: rgba(248, 244, 236, 0.72);
-        }
-        .info-copy p {
-            margin: 0 0 12px;
-            font-size: 12px;
-            line-height: 1.8;
-            color: var(--fg-dim);
-        }
-        .info-copy p:last-child { margin-bottom: 0; }
-        .info-controls {
-            display: grid;
-            gap: 8px;
-            margin: 18px 0;
-            padding-top: 14px;
-            border-top: 1px solid rgba(18, 22, 27, 0.12);
-        }
-        .info-controls div {
-            font-size: 11px;
-            line-height: 1.7;
-            color: var(--fg-dim);
-        }
-        .info-controls strong {
-            font-family: var(--font-head);
-            font-size: 10px;
-            font-weight: 500;
-            letter-spacing: 1.4px;
-            text-transform: uppercase;
-            color: var(--fg);
-            margin-right: 8px;
-        }
-        .info-signoff {
-            margin-top: 18px;
-            padding-top: 14px;
-            border-top: 1px solid rgba(18, 22, 27, 0.12);
-            font-size: 11px;
-            line-height: 1.8;
-            color: var(--fg);
-        }
+        #info-overlay.open { opacity: 1; visibility: visible; pointer-events: auto; }
+        .info-panel { width: min(480px, 100%); max-height: 85dvh; overflow: auto; padding: clamp(18px, 3vw, 32px); border: 1px solid var(--edge); background: var(--paper); }
+        .info-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+        .info-kicker { margin-bottom: 4px; font-size: 12px; color: var(--dim); }
+        .info-title { margin: 0; font: 400 32px/1.1 var(--book); }
+        .info-close { padding: 0 12px; font-size: 13px; }
+        .info-copy p, .info-controls { margin: 0 0 12px; font-size: 15px; line-height: 1.45; }
+        .info-controls { padding: 12px 0; border-block: 1px solid var(--edge); }
+        .info-controls div + div { margin-top: 6px; }
+        .info-controls strong { color: var(--moss); font-weight: 500; }
+        .info-copy .info-signoff { margin-bottom: 0; font-size: 14px; color: var(--dim); }
         @media (max-width: 640px) {
-            #bottom-controls { gap: 8px; }
-            .info-panel {
-                padding: 20px 18px 18px;
-                border-radius: 20px;
-            }
-            .info-head {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .info-close { width: 100%; }
+            #sidebar { padding-top: calc(var(--top) + 54px); padding-bottom: 45px; }
+            #sidebar-toggle.shifted { right: var(--gutter); }
+            .mode-chip, #sidebar-toggle, #bottom-controls button, .info-close { min-height: 44px; }
+            .mode-chip { padding: 0 8px; gap: 4px; }
+            #bottom-controls button { width: 43px; }
+            .ctrl-row { gap: 6px; }
+            .toggle, .onoff, input[type=range] { min-height: 34px; }
+            #plant-mode-indicator { font-size: 11px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #sidebar, #sidebar-toggle, .center-identity, #info-overlay { transition: none; }
         }
     </style>
 </head>
@@ -382,11 +140,11 @@
 
     <canvas id="canvas-layer"></canvas>
     <div class="center-identity" id="center-id">
-        <h1>BECOMING</h1>
-        <div class="subtitle">click to begin . press P to plant trees</div>
+        <h1>Becoming</h1>
+        <div class="subtitle"><span class="pointer-hint">Click to begin · press P to plant trees</span><span class="touch-hint">Tap to begin · tap Plant to grow trees</span></div>
     </div>
 
-    <div id="plant-mode-indicator">Press P, click-drag (or hold) to set trunk width</div>
+    <div id="plant-mode-indicator">Drag or hold to set trunk width</div>
 
     <div id="mode-bar">
         <button class="mode-chip" id="mode-sound" type="button">
@@ -401,7 +159,7 @@
         </button>
     </div>
 
-    <button id="sidebar-toggle" type="button" title="Open controls">Controls</button>
+    <button id="sidebar-toggle" aria-controls="sidebar" type="button" title="Open controls">Controls</button>
 
     <div id="sidebar">
         <div id="sidebar-resizer" aria-hidden="true"></div>
@@ -413,7 +171,7 @@
                 <span class="micro-status" id="auto-harmony-status">slow</span>
             </div>
             <div class="ctrl-row flush">
-                <span class="ctrl-label">rate</span>
+                <label class="ctrl-label" for="fader-evolve-rate">rate</label>
                 <input type="range" id="fader-evolve-rate" min="0" max="100" value="22">
             </div>
         </div>
@@ -452,25 +210,25 @@
         <div class="sb-section">
             <div class="sb-title">Effects</div>
             <div class="ctrl-row">
-                <span class="ctrl-label">reverb</span>
+                <label class="ctrl-label" for="fader-reverb">reverb</label>
                 <input type="range" id="fader-reverb" min="0" max="100" value="60">
                 <button class="onoff active" id="reverb-toggle" aria-label="Toggle reverb"></button>
             </div>
             <div class="ctrl-row">
-                <span class="ctrl-label">delay</span>
+                <label class="ctrl-label" for="fader-delay-time">delay</label>
                 <input type="range" id="fader-delay-time" min="50" max="800" value="400">
                 <button class="onoff active" id="delay-toggle" aria-label="Toggle delay"></button>
             </div>
             <div class="ctrl-row">
-                <span class="ctrl-label">feedback</span>
+                <label class="ctrl-label" for="fader-delay-fb">feedback</label>
                 <input type="range" id="fader-delay-fb" min="0" max="85" value="40">
             </div>
             <div class="ctrl-row">
-                <span class="ctrl-label">cutoff</span>
+                <label class="ctrl-label" for="fader-cutoff">cutoff</label>
                 <input type="range" id="fader-cutoff" min="300" max="3200" value="1600">
             </div>
             <div class="ctrl-row">
-                <span class="ctrl-label">reso</span>
+                <label class="ctrl-label" for="fader-resonance">reso</label>
                 <input type="range" id="fader-resonance" min="0" max="25" value="1" step="0.5">
             </div>
         </div>
@@ -481,9 +239,9 @@
         <div class="sb-section">
             <div class="sb-title">Atmosphere</div>
             <div class="ctrl-row">
-                <span class="ctrl-label">wind</span>
+                <label class="ctrl-label" for="fader-wind">wind</label>
                 <input type="range" id="fader-wind" min="0" max="100" value="20">
-                <button class="onoff active" id="wind-toggle"></button>
+                <button class="onoff active" id="wind-toggle" aria-label="Toggle wind"></button>
             </div>
             <div class="ctrl-row">
                 <span class="ctrl-label">season</span>
@@ -502,19 +260,19 @@
         <div class="sb-section">
             <div class="sb-title">Forest</div>
             <div class="ctrl-row">
-                <span class="ctrl-label">spawn</span>
+                <label class="ctrl-label" for="fader-density">spawn</label>
                 <input type="range" id="fader-density" min="0" max="100" value="38">
             </div>
             <div class="ctrl-row">
-                <span class="ctrl-label">growth</span>
+                <label class="ctrl-label" for="fader-growth">growth</label>
                 <input type="range" id="fader-growth" min="0" max="100" value="50">
             </div>
             <div class="ctrl-row">
-                <span class="ctrl-label">linger</span>
+                <label class="ctrl-label" for="fader-linger">linger</label>
                 <input type="range" id="fader-linger" min="0" max="100" value="50">
             </div>
             <div class="ctrl-row">
-                <span class="ctrl-label">tree vol</span>
+                <label class="ctrl-label" for="fader-tree-vol">tree vol</label>
                 <input type="range" id="fader-tree-vol" min="0" max="100" value="60">
             </div>
         </div>
@@ -544,8 +302,7 @@
                 <button class="info-close" id="info-close" type="button" aria-label="Close information">Close</button>
             </div>
             <div class="info-copy">
-                <p>Becoming is a living forest of sound, weather, and time. Trees grow with chords and, over time, shrivel and fade into nothingness. As more voices gather, harmonies appear, dissonance climbs, and pressure stirs the wind.</p>
-                <p>Trees spawn randomly and can be planted by hand. Harmony shapes tension, weather, trees, and sound. The field moves through growth, release, and return.</p>
+                <p>Ambient work loosely based on the growth and life cycle of trees.</p>
                 <p>When set to evolve, the piece keeps shifting on its own, slowly changing harmony, atmosphere, and motion.</p>
                 <div class="info-controls">
                     <div><strong>Click</strong> to begin. In sound mode, clicking the field sends a struck tone into the space.</div>
@@ -1487,6 +1244,7 @@
         const pauseBtn = uiRefs.pauseBtn;
         if (!pauseBtn) return;
         pauseBtn.disabled = !hasStarted;
+        pauseBtn.setAttribute('aria-pressed', String(isPaused));
         pauseBtn.textContent = isPaused ? '\u25B6' : '\u23F8';
         pauseBtn.title = isPaused ? 'Resume (Pause key / Media key)' : 'Pause (Pause key / Media key)';
     }
@@ -1844,7 +1602,6 @@
             plantBtn.title = plantMode ? 'Plant mode on (P)' : 'Plant mode off (P)';
         }
         if (muteBtn) {
-            muteBtn.style.opacity = soundOn ? '' : '0.2';
             muteBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
             muteBtn.title = soundOn ? 'Sound on (M)' : 'Sound off (M)';
         }
@@ -4198,6 +3955,29 @@
         return spawned;
     }
 
+    // New shoots can occupy open space beside a neighboring crown (Schröter et al., 2012).
+    function getCrownGapBias(tree, tip, neighbors = trees) {
+        const tipHeight = tree.root.y0 - tip.y;
+        let bias = 0;
+        for (const other of neighbors) {
+            if (other === tree || other.state === 'dead' || other.state === 'fading' || !other.root.children.length) continue;
+            const depthWeight = 1 - Math.abs(tree.z - other.z) / 0.16;
+            if (depthWeight <= 0) continue;
+
+            const crown = getTreeMetrics(other);
+            const reach = crown.canopyWidth * 0.55 + tree.root.length * 0.65;
+            const dx = tip.x - crown.canopyCenterX;
+            const overlap = 1 - Math.abs(dx) / reach;
+            if (overlap <= 0) continue;
+
+            const heightWeight = clamp(0.65 + (crown.heightPx - tipHeight) / tree.root.length, 0, 1);
+            const crownRemaining = other.state === 'breaking' ? 1 - other.breakProgress : 1;
+            const side = clamp(dx / (reach * 0.22), -1, 1);
+            bias += side * overlap * depthWeight * heightWeight * crownRemaining;
+        }
+        return clamp(bias, -1, 1);
+    }
+
     function updateTree(branch, speed, tree) {
         let active = 0;
         if (branch.growing) {
@@ -4208,6 +3988,9 @@
                 if (branch.depth < branch.maxDepth) {
                     branch.growing = false;
                     const end = branch.getEnd(1);
+                    const gapBias = getCrownGapBias(tree, end) * 0.34;
+                    // Rotate the new shoot toward the gap without moving any established wood.
+                    const towardGap = angle => angle + Math.atan2(-Math.sin(angle) * gapBias, 1 + Math.cos(angle) * gapBias);
                     const depthSpread = tree.spread * (1 + branch.depth * 0.15);
                     const depthRatio = branch.maxDepth > 0 ? branch.depth / branch.maxDepth : 0;
                     const denseChance = clamp(tree.branchingBias - depthRatio * 0.20, 0.16, 0.84);
@@ -4216,7 +3999,7 @@
                     if (Math.random() < denseChance) numChildren = 2;
                     if (Math.random() < tertiaryChance) numChildren = 3;
                     const domAngle = branch.angle + (Math.random() - 0.5) * depthSpread * 0.4;
-                    branch.children.push(new Branch(end.x, end.y, domAngle, branch.depth + 1, branch.maxDepth, tree.scale, true, tree.widthScale, tree.leafDensity));
+                    branch.children.push(new Branch(end.x, end.y, towardGap(domAngle), branch.depth + 1, branch.maxDepth, tree.scale, true, tree.widthScale, tree.leafDensity));
                     if (numChildren >= 2) {
                         const sideDirections = numChildren === 3
                             ? (Math.random() < 0.5 ? [-1, 1] : [1, -1])
@@ -4224,7 +4007,7 @@
                         for (let i = 0; i < numChildren - 1; i++) {
                             const side = sideDirections[i];
                             const subAngle = branch.angle + side * (depthSpread * (0.58 + i * 0.16) + Math.random() * 0.22);
-                            branch.children.push(new Branch(end.x, end.y, subAngle, branch.depth + 1, branch.maxDepth, tree.scale, false, tree.widthScale, tree.leafDensity));
+                            branch.children.push(new Branch(end.x, end.y, towardGap(subAngle), branch.depth + 1, branch.maxDepth, tree.scale, false, tree.widthScale, tree.leafDensity));
                         }
                     }
                     tree.metricsDirty = true;
